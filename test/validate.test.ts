@@ -233,3 +233,46 @@ describe('wallet address contact', () => {
     });
   });
 });
+
+describe('national id country format', () => {
+  const rules = (nationalIdCountry: string): ValidationRules => ({
+    contact: 'EMAIL',
+    verification: 'NATIONAL_ID_NUMBER',
+    nationalIdCountry: nationalIdCountry as import('../src/phone.js').CountryCode,
+    now,
+  });
+  const ben = (nationalId: string): Beneficiary => ({ ...base, email: 'a@b.org', nationalId });
+
+  describe('Kenya (KE)', () => {
+    it('accepts valid 7-9 digit ids', () => {
+      for (const id of ['1234567', '12345678', '123456789']) {
+        expect(accepted(ben(id), rules('KE')).verification).toBe(id);
+      }
+    });
+
+    it('rejects non-numeric or wrong length', () => {
+      for (const id of ['A1234567', '1234567890', '']) {
+        expect(rejected(ben(id), rules('KE'))).toMatchObject({ code: 'invalid_verification' });
+      }
+    });
+
+    it('still rejects ids over 50 characters even without KE format', () => {
+      const long = '1'.repeat(51);
+      expect(rejected(ben(long), rules('KE'))).toMatchObject({ code: 'invalid_verification' });
+    });
+  });
+
+  describe('unknown country', () => {
+    it('falls back to length-only check for a country with no registered format', () => {
+      // ZA has no registered format yet, so any string up to 50 bytes passes
+      expect(accepted(ben('AB-123456'), rules('ZA')).verification).toBe('AB-123456');
+    });
+  });
+
+  describe('no nationalIdCountry set', () => {
+    it('keeps legacy behavior: length only', () => {
+      const legacyRules: ValidationRules = { contact: 'EMAIL', verification: 'NATIONAL_ID_NUMBER', now };
+      expect(accepted(ben('ANYFORMAT1'), legacyRules).verification).toBe('ANYFORMAT1');
+    });
+  });
+});

@@ -52,7 +52,8 @@ export function mapSubmission(submission: Submission, mapping: FieldMapping): Be
 
   const out: Beneficiary = { submissionId: submission.id };
 
-  const name = asText(read(mapping.name));
+  const namePaths = Array.isArray(mapping.name) ? mapping.name : [mapping.name];
+  const name = namePaths.reduce<string | undefined>((found, p) => found ?? asText(read(p)), undefined);
   if (name) out.name = name;
   const phone = asText(read(mapping.phone));
   if (phone) out.phone = phone;

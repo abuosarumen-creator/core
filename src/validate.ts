@@ -1,4 +1,5 @@
 import { normalizePhone, type CountryCode } from './phone.js';
+import { checkNationalIdFormat } from './national-id.js';
 import type { Beneficiary, Rejection, RejectionCode } from './types.js';
 
 export type ContactType =
@@ -13,6 +14,7 @@ export interface ValidationRules {
   contact: ContactType;
   defaultCountry?: CountryCode;
   verification?: VerificationField;
+  nationalIdCountry?: CountryCode;
   now?: Date;
 }
 
@@ -54,6 +56,7 @@ function checkVerification(
   field: VerificationField,
   value: string,
   now: Date,
+  nationalIdCountry?: CountryCode,
 ): string | undefined {
   switch (field) {
     case 'DATE_OF_BIRTH': {
@@ -74,10 +77,15 @@ function checkVerification(
         ? `pin must be ${PIN_MIN} to ${PIN_MAX} characters`
         : undefined;
     }
-    case 'NATIONAL_ID_NUMBER':
-      return byteLength(value) > NATIONAL_ID_MAX
-        ? `national id is longer than ${NATIONAL_ID_MAX} characters`
-        : undefined;
+    case 'NATIONAL_ID_NUMBER': {
+      if (byteLength(value) > NATIONAL_ID_MAX) {
+        return `national id is longer than ${NATIONAL_ID_MAX} characters`;
+      }
+      if (nationalIdCountry !== undefined) {
+        return checkNationalIdFormat(value, nationalIdCountry);
+      }
+      return undefined;
+    }
   }
 }
 
@@ -123,7 +131,7 @@ export function validateBeneficiary(b: Beneficiary, rules: ValidationRules): Val
       b.verification ?? (rules.verification === 'NATIONAL_ID_NUMBER' ? b.nationalId : undefined);
     if (value === undefined) return reject(b, 'missing_verification');
 
-    const problem = checkVerification(rules.verification, value, rules.now ?? new Date());
+    const problem = checkVerification(rules.verification, value, rules.now ?? new Date(), rules.nationalIdCountry);
     if (problem) return reject(b, 'invalid_verification', problem);
     out.verification = value;
   }
