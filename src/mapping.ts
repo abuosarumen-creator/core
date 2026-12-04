@@ -1,12 +1,14 @@
 import type { Beneficiary, Submission } from './types.js';
 
 export interface FieldMapping {
-  name?: string;
+  name?: string | string[];
   phone?: string;
   email?: string;
   nationalId?: string;
   householdSize?: string;
   verification?: string;
+  walletAddress?: string;
+  walletAddressMemo?: string;
 }
 
 const INDEXED = /^(.+?)\[(\d+)\](?:\/(.+))?$/;
@@ -62,6 +64,10 @@ export function mapSubmission(submission: Submission, mapping: FieldMapping): Be
   if (verification) out.verification = verification;
   const householdSize = asCount(read(mapping.householdSize));
   if (householdSize) out.householdSize = householdSize;
+  const walletAddress = asText(read(mapping.walletAddress));
+  if (walletAddress) out.walletAddress = walletAddress;
+  const walletAddressMemo = asText(read(mapping.walletAddressMemo));
+  if (walletAddressMemo) out.walletAddressMemo = walletAddressMemo;
 
   return out;
 }

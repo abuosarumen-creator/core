@@ -1,7 +1,11 @@
 import { normalizePhone, type CountryCode } from './phone.js';
 import type { Beneficiary, Rejection, RejectionCode } from './types.js';
 
-export type ContactType = 'PHONE_NUMBER' | 'EMAIL';
+export type ContactType =
+  | 'PHONE_NUMBER'
+  | 'EMAIL'
+  | 'PHONE_NUMBER_AND_WALLET_ADDRESS'
+  | 'EMAIL_AND_WALLET_ADDRESS';
 
 export type VerificationField = 'DATE_OF_BIRTH' | 'YEAR_MONTH' | 'PIN' | 'NATIONAL_ID_NUMBER';
 
@@ -21,6 +25,9 @@ export type ValidationResult =
 const SDP_PHONE = /^\+[1-9][0-9]{9,14}$/;
 const SDP_EMAIL =
   /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
+
+// Stellar StrKey: G... (account) or C... (contract), 56 base32 chars (A-Z2-7)
+const STELLAR_STRKEY = /^[GC][A-Z2-7]{55}$/;
 
 const PIN_MIN = 4;
 const PIN_MAX = 8;
@@ -74,10 +81,24 @@ function checkVerification(
   }
 }
 
+function validateWalletAddress(b: Beneficiary): ValidationResult | undefined {
+  if (b.walletAddress === undefined) {
+    return reject(b, 'missing_contact', 'no wallet address');
+  }
+  if (!STELLAR_STRKEY.test(b.walletAddress)) {
+    return reject(b, 'invalid_address', 'wallet address must be a valid Stellar StrKey (G... or C..., 56 characters)');
+  }
+  // contract addresses (C...) cannot have a memo
+  if (b.walletAddress.startsWith('C') && b.walletAddressMemo !== undefined) {
+    return reject(b, 'invalid_address', 'memos are not supported for contract addresses');
+  }
+  return undefined;
+}
+
 export function validateBeneficiary(b: Beneficiary, rules: ValidationRules): ValidationResult {
   const out: Beneficiary = { ...b };
 
-  if (rules.contact === 'PHONE_NUMBER') {
+  if (rules.contact === 'PHONE_NUMBER' || rules.contact === 'PHONE_NUMBER_AND_WALLET_ADDRESS') {
     if (b.phone === undefined) return reject(b, 'missing_contact', 'no phone number');
     const phone = normalizePhone(b.phone, rules.defaultCountry);
     if (!phone.ok) return reject(b, 'invalid_phone', phone.reason);
@@ -90,6 +111,11 @@ export function validateBeneficiary(b: Beneficiary, rules: ValidationRules): Val
     const email = b.email.trim().toLowerCase();
     if (!SDP_EMAIL.test(email)) return reject(b, 'invalid_email');
     out.email = email;
+  }
+
+  if (rules.contact === 'PHONE_NUMBER_AND_WALLET_ADDRESS' || rules.contact === 'EMAIL_AND_WALLET_ADDRESS') {
+    const walletResult = validateWalletAddress(b);
+    if (walletResult !== undefined) return walletResult;
   }
 
   if (rules.verification !== undefined) {
